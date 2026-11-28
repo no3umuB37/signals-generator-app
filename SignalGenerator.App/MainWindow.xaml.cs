@@ -14,6 +14,11 @@ namespace SignalGenerator.App
     {
         private readonly List<SingleChannelSignal> signalList = new List<SingleChannelSignal>();
         private readonly List<RangeAnnotation> annotations = new List<RangeAnnotation>();
+        private readonly ThresholdAnalyzer _analyzer = new ThresholdAnalyzer();
+        private readonly CrossingCounter _crossingCounter = new CrossingCounter();
+        private readonly MarkerLog _markerLog = new MarkerLog();
+        private SignalMarkerRenderer _markerRenderer;
+        private SignalAnalysisResult _analysisResult;
         private float annotationMin = -1;
         private float annotationMax = 1;
 
@@ -22,10 +27,19 @@ namespace SignalGenerator.App
             InitializeComponent();
             signalType_comboBox.ItemsSource = Enum.GetValues(typeof(SignalType));
             signalType_comboBox.SelectedIndex = 0;
+
+            _markerRenderer = new SignalMarkerRenderer(WpfPlot1.Plot);
+            _analyzer.MarkerDetected += ShowMarker;
+            _analyzer.MarkerDetected += AppendMarkerRow;
+
+            _analyzer.MarkerDetected += _crossingCounter.OnMarkerDetected;
+            _analyzer.MarkerDetected += _markerLog.OnMarkerDetected;
+            _analyzer.MarkerDetected += UpdateCounters;
         }
 
         private void addSignal(SingleChannelSignal signal)
         {
+            ClearAnalysis();
             signalList.Add(signal);
             WpfPlot1.Plot.AddSignal(signal.Data, signal.Frequency);
             WpfPlot1.Plot.AxisAuto();
@@ -210,6 +224,7 @@ namespace SignalGenerator.App
 
         private void Button_Clear(object sender, RoutedEventArgs e)
         {
+            ClearAnalysis();
             signalList.Clear();
             annotations.Clear();
             WpfPlot1.Plot.Clear();
@@ -236,6 +251,7 @@ namespace SignalGenerator.App
         {
             if (signalList.Count == 0)
                 return;
+            ClearAnalysis();
             signalList.RemoveAt(signalList.Count - 1);
             Redraw();
         }
@@ -248,6 +264,7 @@ namespace SignalGenerator.App
 
         private void Button_Click_Resample(object sender, RoutedEventArgs e) => RunAction(() =>
         {
+            ClearAnalysis();
             SingleChannelSignal source = GetLastSignal();
             SingleChannelSignal resampled = Resampler.Resample(source, ReadFloat(newFreq_textBox.Text));
             signalList[signalList.Count - 1] = resampled;
@@ -399,6 +416,91 @@ namespace SignalGenerator.App
             cutter.CutDown(ReadFloat(downCut_textBox.Text));
             Redraw();
         });
+
+        private void ShowMarker(object sender, MarkerDetectedEventArgs e)
+        {
+            _markerRenderer.AddMarker(e.Time, e.Value, e.Marker.Direction);
+        }
+
+        private void AppendMarkerRow(object sender, MarkerDetectedEventArgs e)
+        {
+            string direction;
+            if (e.Marker.Direction == CrossingDirection.Up)
+                direction = "вверх";
+            else
+                direction = "вниз";
+
+            string row = e.Time.ToString("F3", CultureInfo.CurrentCulture)
+                + " с; " + e.Value.ToString(CultureInfo.CurrentCulture)
+                + "; " + direction;
+            markers_listBox.Items.Add(row);
+        }
+        private void ClearAnalysis()
+        {
+            if (_markerRenderer != null)
+                _markerRenderer.ClearMarkers();
+            markers_listBox.Items.Clear();
+            markersSummary_textBlock.Text = "Найдено пересечений: 0";
+            _analysisResult = null;
+            _crossingCounter.Reset();
+            _markerLog.Reset();
+            counters_textBlock.Text = "Вверх: 0; вниз: 0";
+        }
+
+        private void Button_Click_FindCrossings(object sender, RoutedEventArgs e)
+        {
+            if (signalList.Count == 0)
+            {
+                MessageBox.Show("Сначала создайте или загрузите сигнал.", "Нет данных",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            float threshold;
+            if (!float.TryParse(threshold_textBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out threshold)
+                || float.IsNaN(threshold) || float.IsInfinity(threshold))
+            {
+                MessageBox.Show("Поле «Порог» должно содержать конечное число.",
+                    "Ошибка ввода", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            SingleChannelSignal signal = signalList.Last();
+
+            ClearAnalysis();
+            try
+            {
+                _analysisResult = _analyzer.Analyze(signal, threshold);
+                markersSummary_textBlock.Text = "Найдено пересечений: " + _analysisResult.Markers.Count;
+            }
+            catch (ArgumentException ex)
+            {
+                ClearAnalysis();
+                MessageBox.Show(ex.Message, "Ошибка анализа", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+
+            WpfPlot1.Refresh();
+        }
+        private void Button_Click_ClearMarkers(object sender, RoutedEventArgs e)
+        {
+            ClearAnalysis();
+            WpfPlot1.Refresh();
+        }
+
+        private void UpdateCounters(object sender, MarkerDetectedEventArgs e)
+        {
+            counters_textBlock.Text = "Вверх: " + _crossingCounter.UpCount
+                + "; вниз: " + _crossingCounter.DownCount;
+        }
+        private void Button_Click_SaveLog(object sender, RoutedEventArgs e) => RunAction(() =>
+        {
+            if (_markerLog.Lines.Count == 0)
+                throw new InvalidOperationException("Журнал пуст.");
+            SaveFileDialog dialog = new SaveFileDialog { Filter = "Текстовый файл (*.txt)|*.txt", FileName = "MarkerLog", DefaultExt = "txt" };
+            if (dialog.ShowDialog() == true)
+                _markerLog.Save(dialog.FileName);
+        });
+
     }
 }
 

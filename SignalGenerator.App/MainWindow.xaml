@@ -10,7 +10,7 @@
         </Grid.ColumnDefinitions>
         <ScottPlot:WpfPlot x:Name="WpfPlot1" Grid.Column="0" Margin="0,0,10,0" />
         <Viewbox Grid.Column="1" Stretch="Uniform" StretchDirection="Both" HorizontalAlignment="Stretch" VerticalAlignment="Top" Margin="0,0,0,0">
-            <Canvas Width="450" Height="340">
+            <Canvas Width="450" Height="450">
                 <TextBlock Canvas.Left="6" Canvas.Top="8" Text="Тип сигнала:"/>
                 <ComboBox x:Name="signalType_comboBox" Canvas.Left="82" Canvas.Top="5" Width="130" Height="22"
                           SelectionChanged="SignalType_SelectionChanged"/>
@@ -110,6 +110,16 @@
                 <Button Canvas.Left="78" Canvas.Top="225" Content="Удалить" Click="Button_Click_Remove" Width="68" Height="24"/>
                 <Button Canvas.Left="154" Canvas.Top="225" Content="Загрузить" Click="Button_Load" Width="76" Height="24"/>
                 <Button Canvas.Left="238" Canvas.Top="225" Content="Сохранить" Click="Button_Write" Width="76" Height="24"/>
+
+                <TextBlock Canvas.Left="8" Canvas.Top="269" Text="Порог:"/>
+                <TextBox x:Name="threshold_textBox" Canvas.Left="52" Canvas.Top="267" Text="0" Width="48" Height="22"/>
+                <Button Canvas.Left="110" Canvas.Top="265" Content="Найти пересечения" Click="Button_Click_FindCrossings" Width="130" Height="24"/>
+                <Button Canvas.Left="248" Canvas.Top="265" Content="Очистить маркеры" Click="Button_Click_ClearMarkers" Width="130" Height="24"/>
+
+                <TextBlock x:Name="markersSummary_textBlock" Canvas.Left="8" Canvas.Top="297" Text="Найдено пересечений: 0"/>
+                <TextBlock x:Name="counters_textBlock" Canvas.Left="180" Canvas.Top="297" Text="Вверх: 0; вниз: 0"/>
+                <Button Canvas.Left="320" Canvas.Top="293" Content="Сохранить журнал" Click="Button_Click_SaveLog" Width="120" Height="22"/>
+                <ListBox x:Name="markers_listBox" Canvas.Left="10" Canvas.Top="318" Width="430" Height="128"/>
             </Canvas>
         </Viewbox>
     </Grid>
